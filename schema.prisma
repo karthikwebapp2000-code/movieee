@@ -1,0 +1,83 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model City {
+  id      String    @id @default(cuid())
+  name    String    @unique
+  cinemas Cinema[]
+}
+
+model Cinema {
+  id      String   @id @default(cuid())
+  name    String
+  address String
+  cityId  String
+  city    City     @relation(fields: [cityId], references: [id])
+  screens Screen[]
+}
+
+model Screen {
+  id         String     @id @default(cuid())
+  name       String
+  totalRows  Int
+  totalCols  Int
+  isImax     Boolean    @default(false)
+  cinemaId   String
+  cinema     Cinema     @relation(fields: [cinemaId], references: [id])
+  showtimes  Showtime[]
+}
+
+model Movie {
+  id         String     @id @default(cuid())
+  title      String
+  posterUrl  String
+  durationMn Int
+  genre      String
+  language   String
+  showtimes  Showtime[]
+}
+
+model Showtime {
+  id         String     @id @default(cuid())
+  startsAt   DateTime
+  platform   Platform
+  externalId String?
+  price      Float      @default(200)
+  movieId    String
+  screenId   String
+  movie      Movie      @relation(fields: [movieId], references: [id])
+  screen     Screen     @relation(fields: [screenId], references: [id])
+  seats      Seat[]
+
+  @@unique([screenId, startsAt])
+}
+
+model Seat {
+  id         String     @id @default(cuid())
+  row        Int
+  col        Int
+  label      String
+  status     SeatStatus @default(AVAILABLE)
+  price      Float      @default(200)
+  showtimeId String
+  showtime   Showtime   @relation(fields: [showtimeId], references: [id])
+
+  @@unique([showtimeId, row, col])
+}
+
+enum Platform {
+  BOOKMYSHOW
+  TICKETNEW
+}
+
+enum SeatStatus {
+  AVAILABLE
+  SOLD
+  AISLE
+}
