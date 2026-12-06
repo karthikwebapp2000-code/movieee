@@ -1,83 +1,108 @@
 # 🎬 seats.movie
 
-**Find your perfect cinema seat in 3D.** Score every seat using real auditorium geometry — horizontal centering, optimal FOV distance, and vertical neck-tilt analysis. Works live with BookMyShow and TicketNew via a Chrome extension.
+**Find your perfect cinema seat in 3D.** Score every seat using real auditorium geometry — horizontal centering, optimal FOV distance, and vertical neck-tilt analysis. Standalone web app — no browser extension required.
+
+**Stack:** Next.js 14 · React Three Fiber · Firebase Firestore · Cloudflare Pages · GitHub Actions
 
 ---
 
-## Monorepo Structure
+## Quick Start (Local Dev)
 
-```
-seats-movie/
-├── web/          # Next.js 14 App Router + Three.js + Prisma
-└── extension/    # Manifest V3 Chrome Extension
-```
-
----
-
-## Quick Start
-
-### 1. Web App
+### 1. Clone & install
 
 ```bash
-cd web
+git clone https://github.com/YOUR_USERNAME/seats-movie.git
+cd seats-movie/web
+npm install --legacy-peer-deps
+```
 
-# Install dependencies
-npm install
+### 2. Set up Firebase
 
-# Set up environment
-cp .env.example .env
-# .env already contains: DATABASE_URL="file:./dev.db"
+1. Go to [console.firebase.google.com](https://console.firebase.google.com)
+2. Create project → **seats-movie**
+3. Enable **Firestore** → production mode → region `asia-south1`
+4. **Project Settings → Service Accounts → Generate new private key**
+5. Save the downloaded JSON as `web/service-account.json` *(never commit this)*
 
-# Push schema to SQLite
-npm run db:push
+### 3. Configure environment
 
-# Seed with Madurai / Chennai / Bengaluru data
-npm run db:seed
+```bash
+cp .env.example .env.local
+```
 
-# Start dev server
+Edit `.env.local` with values from your `service-account.json`:
+
+```env
+FIREBASE_PROJECT_ID=seats-movie-xxxxx
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nABC...\n-----END PRIVATE KEY-----\n"
+FIREBASE_CLIENT_EMAIL=firebase-adminsdk-xxx@seats-movie-xxxxx.iam.gserviceaccount.com
+```
+
+### 4. Seed Firestore
+
+```bash
+npx ts-node --esm lib/seed-firebase.ts
+```
+
+This writes: 3 cities · 6 cinemas · 9 screens · 12 showtimes · ~3,000 seats
+
+### 5. Start dev server
+
+```bash
 npm run dev
 # → http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) for the landing page.  
-Open [http://localhost:3000/explore](http://localhost:3000/explore) to browse showtimes and 3D seats.
+---
 
-### 2. Chrome Extension
+## Project Structure
 
-1. Open Chrome → `chrome://extensions`
-2. Enable **Developer Mode** (top right)
-3. Click **Load unpacked**
-4. Select the `extension/` folder
-
-Then visit any BookMyShow or TicketNew seat-selection page — the floating **"View in 3D & Score Seats"** button will appear automatically.
+```
+seats-movie/
+├── .github/
+│   └── workflows/deploy.yml      # CI/CD → Cloudflare Pages
+├── web/
+│   ├── app/
+│   │   ├── page.tsx              # Landing page (ISR, 60s)
+│   │   ├── explore/page.tsx      # Showtime browser + seat maps
+│   │   ├── import/page.tsx       # Manual seat grid editor
+│   │   ├── cinemas/page.tsx      # Cinema directory
+│   │   ├── view/[showtimeId]/    # Direct showtime view
+│   │   └── api/
+│   │       ├── meta/             # GET cities + movies
+│   │       ├── showtimes/        # GET filtered showtimes
+│   │       ├── showtime/[id]/    # GET showtime + seats
+│   │       └── sync/seatmap/     # POST seat grid (CORS)
+│   ├── components/
+│   │   ├── Auditorium3D.tsx      # Three.js 3D scene
+│   │   ├── SeatMap2D.tsx         # Interactive 2D heatmap
+│   │   ├── FilterBar.tsx         # City/Movie/Platform filters
+│   │   ├── BookingDrawer.tsx     # Framer Motion booking panel
+│   │   └── ScoreBadge.tsx        # Score ring + badge
+│   ├── lib/
+│   │   ├── firebase.ts           # Admin SDK singleton
+│   │   ├── firestore.ts          # Full data access layer
+│   │   ├── seed-firebase.ts      # One-time seed script
+│   │   ├── hallEstimator.ts      # 3D geometry engine
+│   │   ├── scoring.ts            # 0-100 seat scorer
+│   │   └── types.ts              # Shared TypeScript types
+│   ├── hooks/useShowtime.ts      # Data + scoring + selection state
+│   ├── wrangler.toml             # Cloudflare Pages config
+│   └── next.config.ts
+└── .gitignore
+```
 
 ---
 
-## Features
+## Pages
 
-### Web App (`web/`)
-
-| Feature | Details |
+| URL | Description |
 |---|---|
-| **Filter Bar** | City, Movie, Platform, Date, Ticket Count (1–6) |
-| **2D Heatmap** | Score or price colour-coded seat grid with best-block highlighting |
-| **3D Auditorium** | Sloped floor, 3D seats, aisle lights, animated screen, mouse-drag look controls |
-| **Camera POV** | Click any seat → smooth lerp to that seat's eye position |
-| **Seat Scorer** | 0–100 composite score per seat (see formula below) |
-| **Best Block Finder** | Top 5 contiguous blocks for N tickets, never crossing aisles |
-| **Booking Drawer** | Deep-links to BookMyShow / TicketNew with score breakdown |
-| **Extension Sync API** | CORS-enabled POST `/api/sync/seatmap` ingests live seat grids |
-
-### Chrome Extension (`extension/`)
-
-| Feature | Details |
-|---|---|
-| **Platform Detection** | Auto-detects BookMyShow and TicketNew seat pages |
-| **Seat Parser** | Parses live seat layouts (data-attributes + CSS class fallback) |
-| **Floating Button** | Injected "View in 3D & Score Seats" FAB |
-| **Live Sync** | POSTs normalized seat grid to `localhost:3000/api/sync/seatmap` |
-| **Auto-Click** | Optionally clicks the best recommended seats on the booking page |
-| **Popup** | Shows server status, seat counts, last synced showtime |
+| `/` | Landing page with live stats from Firestore |
+| `/explore` | Browse showtimes, 2D heat map, 3D auditorium |
+| `/import` | Draw any seat layout manually, then score it |
+| `/cinemas` | All cinemas grouped by city |
+| `/view/[id]` | Direct link to a scored showtime |
 
 ---
 
@@ -87,77 +112,103 @@ Then visit any BookMyShow or TicketNew seat-selection page — the floating **"V
 Score (0–100) = 35% × Horizontal + 40% × Distance + 25% × Vertical
 ```
 
-### Horizontal Centering (35%)
-Gaussian falloff from screen centre. `score = 100 × exp(-3 × (|x| / halfScreen)²)`
-
-### Viewing Distance / FOV (40%)
-Based on horizontal field-of-view angle:
-- **100** at 38°–44° (SMPTE sweet spot)  
-- Linearly decays to **0** below 28° (too far) or above 56° (too close)
-
-### Vertical Neck Tilt (25%)
-Based on upward tilt angle to screen centre:
-- **100** at ≤10° (THX optimal)  
-- Decays to **0** at >30° (painful craning)
-
----
-
-## Auditorium Geometry
-
-```
-                Industry Constants
-┌─────────────────────────────────────────┐
-│  Row pitch:   1.05 m (std) / 1.10 m (IMAX)  │
-│  Seat width:  0.58 m (std) / 0.60 m (IMAX)  │
-│  Rake angle:  14° (std)   / 22° (IMAX)       │
-│  Screen AR:   1.85:1 (std) / 1.43:1 (IMAX)   │
-│  Min throw:   0.5 × screen width             │
-└─────────────────────────────────────────┘
-```
-
-3D coordinate origin: **screen centre**, floor level.
-
----
-
-## Database
-
-SQLite via Prisma. Seeded with:
-
-| City | Cinemas |
-|---|---|
-| Madurai | Vishaal De Mall, INOX Madurai, Vetri Cinemas |
-| Chennai | PVR VR Mall, INOX Express Avenue |
-| Bengaluru | PVR Forum Nexus Mall |
-
-3 movies: Kalki 2898-AD, Lucky Bhaskar, Singham Again  
-12 showtimes with realistic occupied seat clusters
-
----
-
-## API Routes
-
-| Route | Method | Description |
+| Component | Weight | Method |
 |---|---|---|
-| `/api/meta` | GET | Cities + movies for filter dropdowns |
-| `/api/showtimes` | GET | Filtered showtime list |
-| `/api/showtime/[id]` | GET | Full showtime detail + seats |
-| `/api/sync/seatmap` | POST | Extension seat sync (CORS enabled) |
+| Horizontal Centering | 35% | Gaussian falloff from screen centre |
+| Viewing Distance / FOV | 40% | Optimal 38°–44° per SMPTE; decays outside 28°–56° |
+| Vertical Neck Tilt | 25% | THX ≤15° ideal; decays beyond 30° |
 
-### POST `/api/sync/seatmap`
+---
+
+## Auditorium Geometry (hallEstimator.ts)
+
+| Parameter | Standard | IMAX |
+|---|---|---|
+| Row pitch | 1.05 m | 1.10 m |
+| Seat width | 0.58 m | 0.60 m |
+| Rake angle | 14° | 22° |
+| Screen aspect | 1.85:1 | 1.43:1 |
+| Min throw | 0.5 × screen width | 0.5 × screen width |
+
+---
+
+## Deployment: GitHub + Cloudflare Pages + Firebase
+
+### Prerequisites
+
+| Tool | Setup |
+|---|---|
+| GitHub repo | Push this code |
+| Firebase project | Firestore in `asia-south1` |
+| Cloudflare account | Free plan sufficient |
+
+### Step 1 — Push to GitHub
+
+```bash
+git init && git add . && git commit -m "initial"
+git remote add origin https://github.com/YOU/seats-movie.git
+git push -u origin main
+```
+
+### Step 2 — Cloudflare Pages
+
+1. [dash.cloudflare.com](https://dash.cloudflare.com) → Workers & Pages → Create → Pages → Connect to Git
+2. Select your repo
+3. Build settings:
+
+| Setting | Value |
+|---|---|
+| Framework preset | Next.js |
+| Build command | `cd web && npm install --legacy-peer-deps && npx @cloudflare/next-on-pages` |
+| Build output | `web/.vercel/output/static` |
+
+4. Environment variables (all marked **Encrypted**):
+
+```
+FIREBASE_PROJECT_ID     = seats-movie-xxxxx
+FIREBASE_PRIVATE_KEY    = -----BEGIN PRIVATE KEY-----\n...
+FIREBASE_CLIENT_EMAIL   = firebase-adminsdk-xxx@...
+NODE_ENV                = production
+```
+
+### Step 3 — GitHub Secrets (for CI)
+
+Repo → Settings → Secrets → Actions:
+
+| Secret | Source |
+|---|---|
+| `FIREBASE_PROJECT_ID` | service-account.json |
+| `FIREBASE_PRIVATE_KEY` | service-account.json |
+| `FIREBASE_CLIENT_EMAIL` | service-account.json |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare → My Profile → API Tokens → "Edit Cloudflare Workers" template |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare dashboard right sidebar |
+
+After this, every push to `main` auto-deploys.
+
+### Step 4 — Custom Domain (optional)
+
+Cloudflare Pages → your project → Custom domains → Add `seats.movie`
+HTTPS is automatic.
+
+---
+
+## POST `/api/sync/seatmap`
+
+Accepts seat grids from any source (manual import, scripts, extension):
 
 ```json
 {
-  "platform": "BOOKMYSHOW",
+  "platform":   "BOOKMYSHOW",
   "externalId": "abc123",
   "movieTitle": "Kalki 2898-AD",
   "cinemaName": "Vishaal De Mall",
-  "cityName": "Madurai",
+  "cityName":   "Madurai",
   "screenName": "Screen 1",
-  "startsAt": "2024-06-10T10:00:00.000Z",
-  "isImax": false,
+  "startsAt":   "2024-06-10T10:00:00.000Z",
+  "isImax":     false,
   "seats": [
     { "row": 0, "col": 0, "label": "A1", "status": "AVAILABLE", "price": 220 },
-    { "row": 0, "col": 1, "label": "A2", "status": "SOLD", "price": 220 }
+    { "row": 0, "col": 1, "label": "A2", "status": "SOLD",      "price": 220 }
   ]
 }
 ```
@@ -166,64 +217,25 @@ SQLite via Prisma. Seeded with:
 ```json
 {
   "ok": true,
-  "showtimeId": "clxyz...",
-  "viewUrl": "/view/clxyz...",
+  "showtimeId": "abc123xyz",
+  "viewUrl": "/view/abc123xyz",
   "seatsIngested": 280
 }
 ```
 
 ---
 
-## Tech Stack
+## Cost (all free tiers)
 
-### Web
-- **Next.js 14** (App Router, Server Components)
-- **TypeScript** + strict mode
-- **Tailwind CSS** v3
-- **Prisma** + SQLite
-- **React Three Fiber** + **@react-three/drei** + **Three.js r165**
-- **Framer Motion** for the booking drawer
-- **Zustand** (available for future state)
-
-### Extension
-- **Manifest V3** Chrome Extension
-- Vanilla JS content script (no bundler needed)
-- Background service worker for tab management + storage
-
----
-
-## Development Notes
-
-### Adding a new cinema
-Edit `web/prisma/seed.ts` and re-run `npm run db:seed`.
-
-### Prisma Studio
-```bash
-cd web && npm run db:studio
-```
-
-### Reset DB
-```bash
-cd web && rm -f prisma/dev.db && npm run db:push && npm run db:seed
-```
-
-### Extension live reload
-After editing `extension/` files, go to `chrome://extensions` and click the refresh icon on the seats.movie extension card.
-
----
-
-## Notes on Extension Parsing
-
-BookMyShow and TicketNew use dynamically rendered React apps that change their class names. The content script uses a **multi-strategy parser**:
-
-1. **Data-attribute strategy** – looks for `data-row`, `data-col`, `data-price`, `data-status`
-2. **CSS-class strategy** – walks row containers, identifies sold/available/aisle by class patterns
-3. **Positional fallback** – treats the grid as row×col by DOM order
-
-If a site update breaks parsing, update the selectors in `extension/content.js` → `parseBMSSeats()` or `parseTNSeats()`.
+| Service | Free Limit | Expected Usage |
+|---|---|---|
+| Cloudflare Pages | Unlimited requests, 500 builds/mo | ✅ Free |
+| Firebase Firestore | 50K reads, 20K writes/day | ✅ Free |
+| GitHub Actions | 2,000 min/month | ✅ Free |
+| **Total** | | **₹0/month** |
 
 ---
 
 ## License
 
-MIT – not affiliated with BookMyShow or TicketNew.
+MIT · Not affiliated with BookMyShow or TicketNew.
